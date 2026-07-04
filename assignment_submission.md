@@ -1,8 +1,8 @@
 # TECHNICAL ASSIGNMENT SUBMISSION: DISTRIBUTED JOB SCHEDULER
 
-*   **Student Name**: [Your Name Here]
-*   **Registration Number**: [Your Registration Number Here]
-*   **GitHub Repository**: [Insert your GitHub Repository Link Here]
+*   **Student Name**: Kadapala Venkata Nikith Reddy
+*   **Registration Number**: RA2311003010214
+*   **GitHub Repository**: https://github.com/kadapalanikith/distributed-job-scheduler
 
 ---
 

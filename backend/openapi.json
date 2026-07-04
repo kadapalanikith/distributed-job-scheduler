@@ -1,0 +1,348 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Distributed Job Scheduler API Reference",
+    "description": "Production-ready REST APIs for managing projects, queues, workers, and background jobs execution.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:4000/api",
+      "description": "Local Development Server"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Project": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "organizationId": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "description": { "type": "string", "nullable": true },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Queue": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "projectId": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "maxConcurrency": { "type": "integer" },
+          "status": { "type": "string", "enum": ["ACTIVE", "PAUSED"] },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "queueId": { "type": "string", "format": "uuid" },
+          "status": { "type": "string", "enum": ["QUEUED", "CLAIMED", "RUNNING", "COMPLETED", "FAILED", "CANCELLED"] },
+          "payload": { "type": "object" },
+          "metadata": { "type": "object" },
+          "priority": { "type": "integer" },
+          "runAt": { "type": "string", "format": "date-time" },
+          "attemptCount": { "type": "integer" },
+          "maxAttempts": { "type": "integer" },
+          "batchId": { "type": "string", "format": "uuid", "nullable": true }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "BearerAuth": []
+    }
+  ],
+  "paths": {
+    "/auth/signup": {
+      "post": {
+        "summary": "User Signup",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string", "minLength": 6 },
+                  "firstName": { "type": "string" },
+                  "lastName": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "User created, default Organization initialized." }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "summary": "User Login",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Token and profile details returned." }
+        }
+      }
+    },
+    "/projects": {
+      "get": {
+        "summary": "List Projects",
+        "parameters": [
+          { "name": "organizationId", "in": "query", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Project" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Project",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "organizationId"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "description": { "type": "string" },
+                  "organizationId": { "type": "string", "format": "uuid" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Project created." }
+        }
+      }
+    },
+    "/projects/{projectId}/queues": {
+      "get": {
+        "summary": "List Queues of Project",
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "List of queues returned." }
+        }
+      },
+      "post": {
+        "summary": "Create Queue under Project",
+        "parameters": [
+          { "name": "projectId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "maxConcurrency": { "type": "integer", "default": 5 },
+                  "retryPolicy": {
+                    "type": "object",
+                    "properties": {
+                      "strategy": { "type": "string", "enum": ["FIXED", "LINEAR", "EXPONENTIAL"] },
+                      "maxRetries": { "type": "integer" },
+                      "baseDelayMs": { "type": "integer" },
+                      "maxDelayMs": { "type": "integer" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Queue registered." }
+        }
+      }
+    },
+    "/jobs/ingest": {
+      "post": {
+        "summary": "Ingest Job",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["queueId"],
+                "properties": {
+                  "queueId": { "type": "string", "format": "uuid" },
+                  "payload": { "type": "object" },
+                  "priority": { "type": "integer" },
+                  "delayMs": { "type": "integer" },
+                  "runAt": { "type": "string", "format": "date-time" },
+                  "maxAttempts": { "type": "integer" },
+                  "cronExpression": { "type": "string" },
+                  "name": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Job enqueued or cron template configured." }
+        }
+      }
+    },
+    "/jobs/batch": {
+      "post": {
+        "summary": "Ingest Jobs in Batch",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["queueId", "jobs"],
+                "properties": {
+                  "queueId": { "type": "string", "format": "uuid" },
+                  "batchId": { "type": "string", "format": "uuid" },
+                  "jobs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "payload": { "type": "object" },
+                        "priority": { "type": "integer" },
+                        "delayMs": { "type": "integer" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Batch enqueued." }
+        }
+      }
+    },
+    "/jobs": {
+      "get": {
+        "summary": "Job Explorer list",
+        "parameters": [
+          { "name": "queueId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } },
+          { "name": "batchId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "Paginated list of jobs." }
+        }
+      }
+    },
+    "/jobs/{id}/cancel": {
+      "post": {
+        "summary": "Cancel Job",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "Job cancelled." }
+        }
+      }
+    },
+    "/jobs/{id}/retry": {
+      "post": {
+        "summary": "Manual Retry Job",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "Job enqueued back to QUEUED." }
+        }
+      }
+    },
+    "/jobs/dlq": {
+      "get": {
+        "summary": "List Dead Letter Queue",
+        "parameters": [
+          { "name": "queueId", "in": "query", "schema": { "type": "string", "format": "uuid" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "DLQ list." }
+        }
+      }
+    },
+    "/jobs/dlq/{id}/redrive": {
+      "post": {
+        "summary": "Re-drive DLQ Job",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "Job restored to active queue and removed from DLQ." }
+        }
+      }
+    },
+    "/jobs/workers": {
+      "get": {
+        "summary": "List Active Workers",
+        "responses": {
+          "200": { "description": "Workers list returned." }
+        }
+      }
+    },
+    "/jobs/workers/{id}": {
+      "delete": {
+        "summary": "Unregister Worker node",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": { "description": "Worker record deleted." }
+        }
+      }
+    }
+  }
+}
